@@ -21,11 +21,36 @@ interface ItemPositionUpdate {
   y: number;
 }
 
+interface MutationOptions {
+  recordHistory?: boolean;
+}
+
+const MAX_HISTORY = 100;
+
+function createHistoryEntry(state: CanvasDocument, past: CanvasDocument[]): CanvasDocument[] {
+  const snapshot: CanvasDocument = { items: state.items, order: state.order };
+  const nextPast = [...past, snapshot];
+  if (nextPast.length > MAX_HISTORY) {
+    return nextPast.slice(nextPast.length - MAX_HISTORY);
+  }
+  return nextPast;
+}
+
+function appendHistorySnapshot(snapshot: CanvasDocument, past: CanvasDocument[]): CanvasDocument[] {
+  const nextPast = [...past, snapshot];
+  if (nextPast.length > MAX_HISTORY) {
+    return nextPast.slice(nextPast.length - MAX_HISTORY);
+  }
+  return nextPast;
+}
+
 interface EditorState extends CanvasDocument {
   selectedIds: string[];
   activeTool: ToolType;
   style: DrawingStyle;
   viewport: Viewport;
+  past: CanvasDocument[];
+  future: CanvasDocument[];
   setActiveTool: (tool: ToolType) => void;
   setStroke: (stroke: string) => void;
   setFill: (fill: string) => void;
@@ -34,10 +59,13 @@ interface EditorState extends CanvasDocument {
   clearSelection: () => void;
   setViewport: (viewport: Viewport) => void;
   resetViewport: () => void;
-  addItem: (item: CanvasItem) => void;
-  updateItems: (updates: CanvasItem[]) => void;
+  pushHistorySnapshot: (snapshot: CanvasDocument) => void;
+  undo: () => void;
+  redo: () => void;
+  addItem: (item: CanvasItem, options?: MutationOptions) => void;
+  updateItems: (updates: CanvasItem[], options?: MutationOptions) => void;
   moveItems: (updates: ItemPositionUpdate[]) => void;
-  deleteItem: (id: string) => void;
+  deleteItem: (id: string, options?: MutationOptions) => void;
   deleteSelectedItems: () => void;
   duplicateSelectedItems: () => void;
   bringSelectedToFront: () => void;
@@ -73,6 +101,8 @@ export const useEditorStore = create<EditorState>((set) => ({
   activeTool: 'select',
   style: DEFAULT_DRAWING_STYLE,
   viewport: DEFAULT_VIEWPORT,
+  past: [],
+  future: [],
 
   setActiveTool: (tool) => set({ activeTool: tool }),
 
@@ -101,13 +131,59 @@ export const useEditorStore = create<EditorState>((set) => ({
 
   resetViewport: () => set({ viewport: DEFAULT_VIEWPORT }),
 
-  addItem: (item) =>
+  pushHistorySnapshot: (snapshot) =>
     set((state) => ({
-      items: { ...state.items, [item.id]: item },
-      order: state.order.includes(item.id) ? state.order : [...state.order, item.id],
+      past: appendHistorySnapshot(snapshot, state.past),
+      future: [],
     })),
 
-  updateItems: (updates) =>
+  undo: () =>
+    set((state) => {
+      if (state.past.length === 0) {
+        return state;
+      }
+      const previous = state.past[state.past.length - 1];
+      const nextPast = state.past.slice(0, -1);
+      const currentSnapshot: CanvasDocument = { items: state.items, order: state.order };
+
+      return {
+        items: previous.items,
+        order: previous.order,
+        selectedIds: state.selectedIds.filter((id) => id in previous.items),
+        past: nextPast,
+        future: [...state.future, currentSnapshot],
+      };
+    }),
+
+  redo: () =>
+    set((state) => {
+      if (state.future.length === 0) {
+        return state;
+      }
+      const next = state.future[state.future.length - 1];
+      const nextFuture = state.future.slice(0, -1);
+      const currentSnapshot: CanvasDocument = { items: state.items, order: state.order };
+
+      return {
+        items: next.items,
+        order: next.order,
+        selectedIds: state.selectedIds.filter((id) => id in next.items),
+        past: appendHistorySnapshot(currentSnapshot, state.past),
+        future: nextFuture,
+      };
+    }),
+
+  addItem: (item, options) =>
+    set((state) => {
+      const recordHistory = options?.recordHistory ?? true;
+      return {
+        items: { ...state.items, [item.id]: item },
+        order: state.order.includes(item.id) ? state.order : [...state.order, item.id],
+        ...(recordHistory ? { past: createHistoryEntry(state, state.past), future: [] } : {}),
+      };
+    }),
+
+  updateItems: (updates, options) =>
     set((state) => {
       if (updates.length === 0) {
         return state;
@@ -123,7 +199,15 @@ export const useEditorStore = create<EditorState>((set) => ({
         }
       }
 
-      return changed ? { items: nextItems } : state;
+      if (!changed) {
+        return state;
+      }
+
+      const recordHistory = options?.recordHistory ?? true;
+      return {
+        items: nextItems,
+        ...(recordHistory ? { past: createHistoryEntry(state, state.past), future: [] } : {}),
+      };
     }),
 
   moveItems: (updates) =>
@@ -149,7 +233,7 @@ export const useEditorStore = create<EditorState>((set) => ({
       return changed ? { items: nextItems } : state;
     }),
 
-  deleteItem: (id) =>
+  deleteItem: (id, options) =>
     set((state) => {
       if (!(id in state.items)) {
         return state;
@@ -157,11 +241,13 @@ export const useEditorStore = create<EditorState>((set) => ({
 
       const nextItems = { ...state.items };
       delete nextItems[id];
+      const recordHistory = options?.recordHistory ?? true;
 
       return {
         items: nextItems,
         order: state.order.filter((entry) => entry !== id),
         selectedIds: state.selectedIds.filter((entry) => entry !== id),
+        ...(recordHistory ? { past: createHistoryEntry(state, state.past), future: [] } : {}),
       };
     }),
 
@@ -190,6 +276,8 @@ export const useEditorStore = create<EditorState>((set) => ({
         items: nextItems,
         order: state.order.filter((id) => !toDelete.has(id)),
         selectedIds: [],
+        past: createHistoryEntry(state, state.past),
+        future: [],
       };
     }),
 
@@ -226,6 +314,8 @@ export const useEditorStore = create<EditorState>((set) => ({
         items: nextItems,
         order: nextOrder,
         selectedIds: newIds,
+        past: createHistoryEntry(state, state.past),
+        future: [],
       };
     }),
 
@@ -242,7 +332,13 @@ export const useEditorStore = create<EditorState>((set) => ({
       }
       const nextOrder = [...remaining, ...selected];
       const unchanged = nextOrder.every((id, index) => id === state.order[index]);
-      return unchanged ? state : { order: nextOrder };
+      return unchanged
+        ? state
+        : {
+            order: nextOrder,
+            past: createHistoryEntry(state, state.past),
+            future: [],
+          };
     }),
 
   sendSelectedToBack: () =>
@@ -258,7 +354,13 @@ export const useEditorStore = create<EditorState>((set) => ({
       }
       const nextOrder = [...selected, ...remaining];
       const unchanged = nextOrder.every((id, index) => id === state.order[index]);
-      return unchanged ? state : { order: nextOrder };
+      return unchanged
+        ? state
+        : {
+            order: nextOrder,
+            past: createHistoryEntry(state, state.past),
+            future: [],
+          };
     }),
 }));
 

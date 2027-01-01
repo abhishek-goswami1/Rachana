@@ -2,7 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type Konva from 'konva';
 import { Layer, Rect, Stage, Transformer } from 'react-konva';
 import { useEditorStore } from '../../store/useEditorStore';
-import type { Bounds, CanvasItem, CanvasSize, DrawTool, Point, ToolType } from '../../types/canvas';
+import type {
+  Bounds,
+  CanvasDocument,
+  CanvasItem,
+  CanvasSize,
+  DrawTool,
+  Point,
+  ToolType,
+} from '../../types/canvas';
 import { CanvasShape } from './CanvasShape';
 import { FloatingToolbar } from './FloatingToolbar';
 import { TextEditorOverlay } from './TextEditorOverlay';
@@ -68,6 +76,8 @@ type InteractionState =
       kind: 'move';
       startWorld: Point;
       origins: { id: string; x: number; y: number }[];
+      beforeDoc: CanvasDocument;
+      didMove: boolean;
     }
   | {
       kind: 'marquee';
@@ -81,6 +91,8 @@ type InteractionState =
     }
   | {
       kind: 'erase';
+      beforeDoc: CanvasDocument;
+      erasedAny: boolean;
     };
 
 function findCanvasItemId(
@@ -210,8 +222,12 @@ export function CanvasEditor() {
   const deleteItem = useEditorStore((state) => state.deleteItem);
   const deleteSelectedItems = useEditorStore((state) => state.deleteSelectedItems);
   const duplicateSelectedItems = useEditorStore((state) => state.duplicateSelectedItems);
+  const pushHistorySnapshot = useEditorStore((state) => state.pushHistorySnapshot);
+  const undo = useEditorStore((state) => state.undo);
+  const redo = useEditorStore((state) => state.redo);
 
   const interactionRef = useRef<InteractionState | null>(null);
+  const editingBeforeDocRef = useRef<{ snapshot: CanvasDocument; isNew: boolean } | null>(null);
   const effectiveTool: ToolType = isSpacePressed ? 'hand' : activeTool;
 
   useEffect(() => {
@@ -295,7 +311,10 @@ export function CanvasEditor() {
       const hitId = findCanvasItemId(shape, useEditorStore.getState().items);
 
       if (hitId) {
-        deleteItem(hitId);
+        deleteItem(hitId, { recordHistory: false });
+        if (interactionRef.current?.kind === 'erase') {
+          interactionRef.current.erasedAny = true;
+        }
       }
     },
     [deleteItem],
@@ -351,6 +370,20 @@ export function CanvasEditor() {
       return;
     }
 
+    if (current.kind === 'move') {
+      if (current.didMove) {
+        pushHistorySnapshot(current.beforeDoc);
+      }
+      return;
+    }
+
+    if (current.kind === 'erase') {
+      if (current.erasedAny) {
+        pushHistorySnapshot(current.beforeDoc);
+      }
+      return;
+    }
+
     if (current.kind === 'marquee') {
       setMarqueeBox(null);
       return;
@@ -359,7 +392,7 @@ export function CanvasEditor() {
     if (current.kind === 'pan') {
       setIsPanning(false);
     }
-  }, [addItem]);
+  }, [addItem, pushHistorySnapshot]);
 
   useEffect(() => {
     const handleWindowMouseMove = (event: MouseEvent) => {
@@ -391,6 +424,9 @@ export function CanvasEditor() {
       if (current.kind === 'move') {
         const dx = point.x - current.startWorld.x;
         const dy = point.y - current.startWorld.y;
+        if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+          current.didMove = true;
+        }
         moveItems(
           current.origins.map((origin) => ({
             id: origin.id,
@@ -497,6 +533,22 @@ export function CanvasEditor() {
         return;
       }
 
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+        return;
+      }
+
+      if (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        redo();
+        return;
+      }
+
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
         event.preventDefault();
         if (useEditorStore.getState().selectedIds.length > 0) {
@@ -565,8 +617,10 @@ export function CanvasEditor() {
     deleteSelectedItems,
     duplicateSelectedItems,
     finishInteraction,
+    redo,
     resetViewport,
     setActiveTool,
+    undo,
   ]);
 
   useEffect(() => {
@@ -605,21 +659,32 @@ export function CanvasEditor() {
   const handleCommitText = useCallback(
     (id: string, value: string) => {
       setEditingId(null);
+      const editMeta = editingBeforeDocRef.current;
+      editingBeforeDocRef.current = null;
+
       const existing = useEditorStore.getState().items[id];
       if (!existing || (existing.type !== 'text' && existing.type !== 'sticky')) {
         return;
       }
 
       if (existing.type === 'text' && value.trim().length === 0) {
-        deleteItem(id);
+        deleteItem(id, { recordHistory: false });
+        if (editMeta && !editMeta.isNew) {
+          pushHistorySnapshot(editMeta.snapshot);
+        }
         return;
       }
 
-      if (value !== existing.text) {
-        updateItems([{ ...existing, text: value }]);
+      const textChanged = value !== existing.text;
+      if (textChanged) {
+        updateItems([{ ...existing, text: value }], { recordHistory: false });
+      }
+
+      if (editMeta && (editMeta.isNew || textChanged)) {
+        pushHistorySnapshot(editMeta.snapshot);
       }
     },
-    [deleteItem, updateItems],
+    [deleteItem, pushHistorySnapshot, updateItems],
   );
 
   const handleDblClick = (event: Konva.KonvaEventObject<MouseEvent>) => {
@@ -628,10 +693,14 @@ export function CanvasEditor() {
       return;
     }
 
-    const itemsMap = useEditorStore.getState().items;
-    const hitId = findCanvasItemId(event.target, itemsMap);
-    const item = hitId ? itemsMap[hitId] : undefined;
+    const state = useEditorStore.getState();
+    const hitId = findCanvasItemId(event.target, state.items);
+    const item = hitId ? state.items[hitId] : undefined;
     if (item && (item.type === 'text' || item.type === 'sticky')) {
+      editingBeforeDocRef.current = {
+        snapshot: { items: state.items, order: state.order },
+        isNew: false,
+      };
       setSelectedIds([item.id]);
       setEditingId(item.id);
     }
@@ -658,7 +727,12 @@ export function CanvasEditor() {
     }
 
     if (effectiveTool === 'eraser') {
-      interactionRef.current = { kind: 'erase' };
+      const state = useEditorStore.getState();
+      interactionRef.current = {
+        kind: 'erase',
+        beforeDoc: { items: state.items, order: state.order },
+        erasedAny: false,
+      };
       eraseAtClientPoint(event.evt.clientX, event.evt.clientY);
       return;
     }
@@ -669,46 +743,60 @@ export function CanvasEditor() {
     }
 
     if (effectiveTool === 'text' || effectiveTool === 'sticky') {
-      const itemsMap = useEditorStore.getState().items;
-      const targetId = event.target === stage ? null : findCanvasItemId(event.target, itemsMap);
-      const existing = targetId ? itemsMap[targetId] : undefined;
+      const state = useEditorStore.getState();
+      const targetId = event.target === stage ? null : findCanvasItemId(event.target, state.items);
+      const existing = targetId ? state.items[targetId] : undefined;
       if (existing && (existing.type === 'text' || existing.type === 'sticky')) {
+        editingBeforeDocRef.current = {
+          snapshot: { items: state.items, order: state.order },
+          isNew: false,
+        };
         setSelectedIds([existing.id]);
         setEditingId(existing.id);
         setActiveTool('select');
         return;
       }
 
+      editingBeforeDocRef.current = {
+        snapshot: { items: state.items, order: state.order },
+        isNew: true,
+      };
       const id = createItemId();
       if (effectiveTool === 'text') {
-        addItem({
-          id,
-          type: 'text',
-          x: point.x,
-          y: point.y,
-          rotation: 0,
-          text: '',
-          width: DEFAULT_TEXT_WIDTH,
-          fontSize: DEFAULT_TEXT_FONT_SIZE,
-          stroke: style.stroke,
-          strokeWidth: style.strokeWidth,
-        });
+        addItem(
+          {
+            id,
+            type: 'text',
+            x: point.x,
+            y: point.y,
+            rotation: 0,
+            text: '',
+            width: DEFAULT_TEXT_WIDTH,
+            fontSize: DEFAULT_TEXT_FONT_SIZE,
+            stroke: style.stroke,
+            strokeWidth: style.strokeWidth,
+          },
+          { recordHistory: false },
+        );
       } else {
         const noteFill = style.fill === 'transparent' ? DEFAULT_STICKY_FILL : style.fill;
-        addItem({
-          id,
-          type: 'sticky',
-          x: point.x,
-          y: point.y,
-          rotation: 0,
-          text: '',
-          width: DEFAULT_STICKY_WIDTH,
-          height: DEFAULT_STICKY_HEIGHT,
-          fill: noteFill,
-          fontSize: DEFAULT_STICKY_FONT_SIZE,
-          stroke: style.stroke,
-          strokeWidth: style.strokeWidth,
-        });
+        addItem(
+          {
+            id,
+            type: 'sticky',
+            x: point.x,
+            y: point.y,
+            rotation: 0,
+            text: '',
+            width: DEFAULT_STICKY_WIDTH,
+            height: DEFAULT_STICKY_HEIGHT,
+            fill: noteFill,
+            fontSize: DEFAULT_STICKY_FONT_SIZE,
+            stroke: style.stroke,
+            strokeWidth: style.strokeWidth,
+          },
+          { recordHistory: false },
+        );
       }
       setSelectedIds([id]);
       setEditingId(id);
@@ -749,6 +837,8 @@ export function CanvasEditor() {
           kind: 'move',
           startWorld: point,
           origins,
+          beforeDoc: { items: state.items, order: state.order },
+          didMove: false,
         };
         return;
       }

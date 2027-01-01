@@ -9,8 +9,12 @@ interface FloatingToolbarProps {
 export function FloatingToolbar({ canvasWidth, canvasHeight }: FloatingToolbarProps) {
   const viewport = useEditorStore((state) => state.viewport);
   const selectedCount = useEditorStore((state) => state.selectedIds.length);
+  const canUndo = useEditorStore((state) => state.past.length > 0);
+  const canRedo = useEditorStore((state) => state.future.length > 0);
   const setViewport = useEditorStore((state) => state.setViewport);
   const resetViewport = useEditorStore((state) => state.resetViewport);
+  const undo = useEditorStore((state) => state.undo);
+  const redo = useEditorStore((state) => state.redo);
   const deleteSelectedItems = useEditorStore((state) => state.deleteSelectedItems);
   const duplicateSelectedItems = useEditorStore((state) => state.duplicateSelectedItems);
   const bringSelectedToFront = useEditorStore((state) => state.bringSelectedToFront);
@@ -27,6 +31,52 @@ export function FloatingToolbar({ canvasWidth, canvasHeight }: FloatingToolbarPr
   return (
     <div className="pointer-events-none absolute right-4 bottom-4 left-4 flex items-center justify-center">
       <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-sm backdrop-blur-sm select-none">
+        <button
+          type="button"
+          onClick={undo}
+          disabled={!canUndo}
+          aria-label="Undo"
+          title="Undo (Ctrl/Cmd+Z)"
+          className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+            canUndo ? 'text-slate-700 hover:bg-slate-100' : 'cursor-not-allowed text-slate-300'
+          }`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M9 14L4 9l5-5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M20 20v-7a4 4 0 0 0-4-4H4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          onClick={redo}
+          disabled={!canRedo}
+          aria-label="Redo"
+          title="Redo (Ctrl/Cmd+Shift+Z)"
+          className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+            canRedo ? 'text-slate-700 hover:bg-slate-100' : 'cursor-not-allowed text-slate-300'
+          }`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M15 14l5-5-5-5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M4 20v-7a4 4 0 0 1 4-4h12" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+
+        <div className="mx-1 h-5 w-px bg-slate-200" />
+
         <button
           type="button"
           onClick={() => handleZoom('out')}
