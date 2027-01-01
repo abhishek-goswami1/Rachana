@@ -52,9 +52,9 @@ interface EditorState extends CanvasDocument {
   past: CanvasDocument[];
   future: CanvasDocument[];
   setActiveTool: (tool: ToolType) => void;
-  setStroke: (stroke: string) => void;
-  setFill: (fill: string) => void;
-  setStrokeWidth: (strokeWidth: number) => void;
+  setStroke: (stroke: string, options?: MutationOptions) => void;
+  setFill: (fill: string, options?: MutationOptions) => void;
+  setStrokeWidth: (strokeWidth: number, options?: MutationOptions) => void;
   setSelectedIds: (ids: string[]) => void;
   clearSelection: () => void;
   setViewport: (viewport: Viewport) => void;
@@ -106,21 +106,107 @@ export const useEditorStore = create<EditorState>((set) => ({
 
   setActiveTool: (tool) => set({ activeTool: tool }),
 
-  setStroke: (stroke) =>
-    set((state) => ({
-      style: { ...state.style, stroke },
-    })),
+  setStroke: (stroke, options) =>
+    set((state) => {
+      const nextStyle = { ...state.style, stroke };
+      if (state.selectedIds.length === 0) {
+        return { style: nextStyle };
+      }
 
-  setFill: (fill) =>
-    set((state) => ({
-      style: { ...state.style, fill },
-    })),
+      const nextItems = { ...state.items };
+      let changed = false;
 
-  setStrokeWidth: (strokeWidth) => {
+      for (const id of state.selectedIds) {
+        const item = nextItems[id];
+        if (item && item.stroke !== stroke) {
+          nextItems[id] = { ...item, stroke };
+          changed = true;
+        }
+      }
+
+      if (!changed) {
+        return { style: nextStyle };
+      }
+
+      const recordHistory = options?.recordHistory ?? true;
+      return {
+        style: nextStyle,
+        items: nextItems,
+        ...(recordHistory ? { past: createHistoryEntry(state, state.past), future: [] } : {}),
+      };
+    }),
+
+  setFill: (fill, options) =>
+    set((state) => {
+      const nextStyle = { ...state.style, fill };
+      if (state.selectedIds.length === 0) {
+        return { style: nextStyle };
+      }
+
+      const nextItems = { ...state.items };
+      let changed = false;
+
+      for (const id of state.selectedIds) {
+        const item = nextItems[id];
+        if (!item) {
+          continue;
+        }
+        if (item.type === 'rect' || item.type === 'ellipse') {
+          if (item.fill !== fill) {
+            nextItems[id] = { ...item, fill };
+            changed = true;
+          }
+        } else if (item.type === 'sticky') {
+          const stickyFill = fill === 'transparent' ? '#fef08a' : fill;
+          if (item.fill !== stickyFill) {
+            nextItems[id] = { ...item, fill: stickyFill };
+            changed = true;
+          }
+        }
+      }
+
+      if (!changed) {
+        return { style: nextStyle };
+      }
+
+      const recordHistory = options?.recordHistory ?? true;
+      return {
+        style: nextStyle,
+        items: nextItems,
+        ...(recordHistory ? { past: createHistoryEntry(state, state.past), future: [] } : {}),
+      };
+    }),
+
+  setStrokeWidth: (strokeWidth, options) => {
     const clamped = Math.max(1, Math.min(40, Number.isFinite(strokeWidth) ? strokeWidth : 2));
-    set((state) => ({
-      style: { ...state.style, strokeWidth: clamped },
-    }));
+    set((state) => {
+      const nextStyle = { ...state.style, strokeWidth: clamped };
+      if (state.selectedIds.length === 0) {
+        return { style: nextStyle };
+      }
+
+      const nextItems = { ...state.items };
+      let changed = false;
+
+      for (const id of state.selectedIds) {
+        const item = nextItems[id];
+        if (item && item.strokeWidth !== clamped) {
+          nextItems[id] = { ...item, strokeWidth: clamped };
+          changed = true;
+        }
+      }
+
+      if (!changed) {
+        return { style: nextStyle };
+      }
+
+      const recordHistory = options?.recordHistory ?? true;
+      return {
+        style: nextStyle,
+        items: nextItems,
+        ...(recordHistory ? { past: createHistoryEntry(state, state.past), future: [] } : {}),
+      };
+    });
   },
 
   setSelectedIds: (ids) => set({ selectedIds: ids }),

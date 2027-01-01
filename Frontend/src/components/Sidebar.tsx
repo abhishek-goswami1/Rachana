@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useEditorStore } from '../store/useEditorStore';
-import type { ToolType } from '../types/canvas';
+import type { CanvasDocument, ToolType } from '../types/canvas';
 
 interface ToolOption {
   id: ToolType;
@@ -236,13 +236,26 @@ export function Sidebar() {
   const activeTool = useEditorStore((state) => state.activeTool);
   const style = useEditorStore((state) => state.style);
   const itemCount = useEditorStore((state) => state.order.length);
+  const selectedIds = useEditorStore((state) => state.selectedIds);
+  const items = useEditorStore((state) => state.items);
   const setActiveTool = useEditorStore((state) => state.setActiveTool);
   const setStroke = useEditorStore((state) => state.setStroke);
   const setFill = useEditorStore((state) => state.setFill);
   const setStrokeWidth = useEditorStore((state) => state.setStrokeWidth);
+  const pushHistorySnapshot = useEditorStore((state) => state.pushHistorySnapshot);
+
+  const rangeBeforeDocRef = useRef<CanvasDocument | null>(null);
+
+  const hasFillableSelection = selectedIds.some((id) => {
+    const item = items[id];
+    return item?.type === 'rect' || item?.type === 'ellipse' || item?.type === 'sticky';
+  });
 
   const fillSupportsShapes =
-    activeTool === 'rect' || activeTool === 'ellipse' || activeTool === 'sticky';
+    hasFillableSelection ||
+    activeTool === 'rect' ||
+    activeTool === 'ellipse' ||
+    activeTool === 'sticky';
 
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white select-none">
@@ -414,7 +427,27 @@ export function Sidebar() {
               max={20}
               step={1}
               value={style.strokeWidth}
-              onChange={(event) => setStrokeWidth(Number(event.target.value))}
+              onPointerDown={() => {
+                const state = useEditorStore.getState();
+                if (state.selectedIds.length > 0) {
+                  rangeBeforeDocRef.current = { items: state.items, order: state.order };
+                }
+              }}
+              onChange={(event) => {
+                const nextWidth = Number(event.target.value);
+                if (rangeBeforeDocRef.current) {
+                  setStrokeWidth(nextWidth, { recordHistory: false });
+                } else {
+                  setStrokeWidth(nextWidth);
+                }
+              }}
+              onPointerUp={() => {
+                const before = rangeBeforeDocRef.current;
+                rangeBeforeDocRef.current = null;
+                if (before && before.items !== useEditorStore.getState().items) {
+                  pushHistorySnapshot(before);
+                }
+              }}
               className="w-full accent-indigo-600"
             />
           </div>
