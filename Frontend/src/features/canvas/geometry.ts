@@ -194,6 +194,19 @@ export function getItemBounds(item: CanvasItem): Bounds {
     return getBoundsFromCorners(corners, halfStroke);
   }
 
+  if (item.type === 'text') {
+    const lineCount = Math.max(1, item.text.split('\n').length);
+    const estimatedHeight = Math.max(item.fontSize * 1.35, lineCount * item.fontSize * 1.35);
+    const origin = { x: item.x, y: item.y };
+    const corners = [
+      { x: item.x, y: item.y },
+      { x: item.x + item.width, y: item.y },
+      { x: item.x + item.width, y: item.y + estimatedHeight },
+      { x: item.x, y: item.y + estimatedHeight },
+    ].map((corner) => rotatePoint(corner, origin, item.rotation));
+    return getBoundsFromCorners(corners, 0);
+  }
+
   if (item.type === 'ellipse') {
     const center = { x: item.x + item.width / 2, y: item.y + item.height / 2 };
     const corners = [

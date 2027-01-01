@@ -5,6 +5,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import type { Bounds, CanvasItem, CanvasSize, DrawTool, Point, ToolType } from '../../types/canvas';
 import { CanvasShape } from './CanvasShape';
 import { FloatingToolbar } from './FloatingToolbar';
+import { TextEditorOverlay } from './TextEditorOverlay';
 import {
   boundsIntersect,
   clientToWorld,
@@ -26,8 +27,12 @@ const TOOL_SHORTCUTS: Record<string, ToolType> = {
   l: 'line',
   a: 'arrow',
   p: 'pen',
+  t: 'text',
   e: 'eraser',
 };
+
+const DEFAULT_TEXT_WIDTH = 220;
+const DEFAULT_TEXT_FONT_SIZE = 20;
 
 const BASE_GRID_SIZE = 24;
 
@@ -118,6 +123,17 @@ function normalizeTransformedItem(item: CanvasItem, node: Konva.Node): CanvasIte
     };
   }
 
+  if (item.type === 'text') {
+    return {
+      ...item,
+      x,
+      y,
+      rotation,
+      width: Math.max(24, item.width * Math.abs(scaleX)),
+      fontSize: Math.max(10, Math.round(item.fontSize * Math.abs(scaleY))),
+    };
+  }
+
   const nextPoints: number[] = new Array(item.points.length);
   for (let i = 0; i < item.points.length; i += 2) {
     nextPoints[i] = item.points[i] * scaleX;
@@ -141,6 +157,7 @@ export function CanvasEditor() {
   const [size, setSize] = useState<CanvasSize>({ width: 0, height: 0 });
   const [draftItem, setDraftItem] = useState<CanvasItem | null>(null);
   const [marqueeBox, setMarqueeBox] = useState<Bounds | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
 
@@ -194,7 +211,7 @@ export function CanvasEditor() {
       return;
     }
 
-    if (effectiveTool !== 'select' || selectedIds.length === 0) {
+    if (effectiveTool !== 'select' || selectedIds.length === 0 || editingId !== null) {
       transformer.nodes([]);
       transformer.getLayer()?.batchDraw();
       return;
@@ -211,7 +228,7 @@ export function CanvasEditor() {
     transformer.nodes(selectedNodes);
     transformer.forceUpdate();
     transformer.getLayer()?.batchDraw();
-  }, [effectiveTool, items, order, selectedIds, size.width, size.height]);
+  }, [editingId, effectiveTool, items, order, selectedIds, size.width, size.height]);
 
   const handleTransformEnd = useCallback(() => {
     const transformer = transformerRef.current;
@@ -554,6 +571,40 @@ export function CanvasEditor() {
     return () => container.removeEventListener('wheel', handleWheel);
   }, [setViewport]);
 
+  const handleCommitText = useCallback(
+    (id: string, value: string) => {
+      setEditingId(null);
+      const existing = useEditorStore.getState().items[id];
+      if (!existing || existing.type !== 'text') {
+        return;
+      }
+
+      if (value.trim().length === 0) {
+        deleteItem(id);
+        return;
+      }
+
+      if (value !== existing.text) {
+        updateItems([{ ...existing, text: value }]);
+      }
+    },
+    [deleteItem, updateItems],
+  );
+
+  const handleDblClick = (event: Konva.KonvaEventObject<MouseEvent>) => {
+    const stage = stageRef.current;
+    if (!stage || event.target === stage) {
+      return;
+    }
+
+    const hitId = event.target.id();
+    const item = useEditorStore.getState().items[hitId];
+    if (item && item.type === 'text') {
+      setSelectedIds([item.id]);
+      setEditingId(item.id);
+    }
+  };
+
   const handleMouseDown = (event: Konva.KonvaEventObject<MouseEvent>) => {
     if (event.evt.button !== 0) {
       return;
@@ -582,6 +633,35 @@ export function CanvasEditor() {
 
     const point = getPointerWorldPosition(stage);
     if (!point) {
+      return;
+    }
+
+    if (effectiveTool === 'text') {
+      const targetId = event.target === stage ? '' : event.target.id();
+      const existing = targetId ? useEditorStore.getState().items[targetId] : undefined;
+      if (existing && existing.type === 'text') {
+        setSelectedIds([existing.id]);
+        setEditingId(existing.id);
+        setActiveTool('select');
+        return;
+      }
+
+      const id = createItemId();
+      addItem({
+        id,
+        type: 'text',
+        x: point.x,
+        y: point.y,
+        rotation: 0,
+        text: '',
+        width: DEFAULT_TEXT_WIDTH,
+        fontSize: DEFAULT_TEXT_FONT_SIZE,
+        stroke: style.stroke,
+        strokeWidth: style.strokeWidth,
+      });
+      setSelectedIds([id]);
+      setEditingId(id);
+      setActiveTool('select');
       return;
     }
 
@@ -729,7 +809,11 @@ export function CanvasEditor() {
     cursorClass = 'cursor-default';
   } else if (effectiveTool === 'eraser') {
     cursorClass = 'cursor-cell';
+  } else if (effectiveTool === 'text') {
+    cursorClass = 'cursor-text';
   }
+
+  const editingItem = editingId ? items[editingId] : undefined;
 
   const gridSize = Math.max(8, BASE_GRID_SIZE * viewport.scale);
   const gridStyle = {
@@ -754,11 +838,19 @@ export function CanvasEditor() {
           scaleX={viewport.scale}
           scaleY={viewport.scale}
           onMouseDown={handleMouseDown}
+          onDblClick={handleDblClick}
         >
           <Layer ref={shapesLayerRef}>
             {order.map((id) => {
               const item = items[id];
-              return item ? <CanvasShape key={id} item={item} zoomScale={viewport.scale} /> : null;
+              return item ? (
+                <CanvasShape
+                  key={id}
+                  item={item}
+                  zoomScale={viewport.scale}
+                  hidden={id === editingId}
+                />
+              ) : null;
             })}
             {draftItem ? (
               <CanvasShape item={draftItem} listening={false} zoomScale={viewport.scale} />
@@ -801,6 +893,15 @@ export function CanvasEditor() {
             ) : null}
           </Layer>
         </Stage>
+      ) : null}
+
+      {editingItem && editingItem.type === 'text' ? (
+        <TextEditorOverlay
+          key={editingItem.id}
+          item={editingItem}
+          viewport={viewport}
+          onCommit={handleCommitText}
+        />
       ) : null}
 
       <FloatingToolbar canvasWidth={size.width} canvasHeight={size.height} />

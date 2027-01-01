@@ -23,7 +23,7 @@ export interface Viewport {
 
 export type DrawTool = 'rect' | 'ellipse' | 'line' | 'arrow' | 'pen';
 
-export type ToolType = 'select' | 'hand' | 'eraser' | DrawTool;
+export type ToolType = 'select' | 'hand' | 'eraser' | 'text' | DrawTool;
 
 export interface DrawingStyle {
   stroke: string;
@@ -69,7 +69,14 @@ export interface PenItem extends BaseCanvasItem {
   points: number[];
 }
 
-export type CanvasItem = RectItem | EllipseItem | LineItem | ArrowItem | PenItem;
+export interface TextItem extends BaseCanvasItem {
+  type: 'text';
+  text: string;
+  width: number;
+  fontSize: number;
+}
+
+export type CanvasItem = RectItem | EllipseItem | LineItem | ArrowItem | PenItem | TextItem;
 
 export interface CanvasDocument {
   items: Record<string, CanvasItem>;

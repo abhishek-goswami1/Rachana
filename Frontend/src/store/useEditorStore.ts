@@ -47,7 +47,7 @@ interface EditorState extends CanvasDocument {
 const DUPLICATE_OFFSET = 20;
 
 function cloneItemWithOffset(item: CanvasItem, newId: string, offset: number): CanvasItem {
-  if (item.type === 'rect' || item.type === 'ellipse') {
+  if (item.type === 'rect' || item.type === 'ellipse' || item.type === 'text') {
     return { ...item, id: newId, x: item.x + offset, y: item.y + offset };
   }
   return {
