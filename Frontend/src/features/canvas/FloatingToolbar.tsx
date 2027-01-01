@@ -1,0 +1,113 @@
+import { useEditorStore } from '../../store/useEditorStore';
+import { getNextZoomLevel, zoomAtPoint } from './geometry';
+
+interface FloatingToolbarProps {
+  canvasWidth: number;
+  canvasHeight: number;
+}
+
+export function FloatingToolbar({ canvasWidth, canvasHeight }: FloatingToolbarProps) {
+  const viewport = useEditorStore((state) => state.viewport);
+  const selectedCount = useEditorStore((state) => state.selectedIds.length);
+  const setViewport = useEditorStore((state) => state.setViewport);
+  const resetViewport = useEditorStore((state) => state.resetViewport);
+  const deleteSelectedItems = useEditorStore((state) => state.deleteSelectedItems);
+
+  const handleZoom = (direction: 'in' | 'out') => {
+    const center = { x: canvasWidth / 2, y: canvasHeight / 2 };
+    const nextScale = getNextZoomLevel(viewport.scale, direction);
+    setViewport(zoomAtPoint(viewport, nextScale, center));
+  };
+
+  const percentage = Math.round(viewport.scale * 100);
+
+  return (
+    <div className="pointer-events-none absolute right-4 bottom-4 left-4 flex items-center justify-center">
+      <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-sm backdrop-blur-sm select-none">
+        <button
+          type="button"
+          onClick={() => handleZoom('out')}
+          aria-label="Zoom out"
+          title="Zoom out"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <line x1="5" y1="12" x2="19" y2="12" strokeLinecap="round" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          onClick={resetViewport}
+          title="Reset zoom (Ctrl/Cmd+0)"
+          className="min-w-[3.75rem] rounded-lg px-2 py-1.5 text-center font-mono text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100"
+        >
+          {percentage}%
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleZoom('in')}
+          aria-label="Zoom in"
+          title="Zoom in"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <line x1="12" y1="5" x2="12" y2="19" strokeLinecap="round" />
+            <line x1="5" y1="12" x2="19" y2="12" strokeLinecap="round" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          onClick={resetViewport}
+          title="Reset view (Ctrl/Cmd+0)"
+          className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+        >
+          Reset
+        </button>
+
+        <div className="mx-1 h-5 w-px bg-slate-200" />
+
+        <button
+          type="button"
+          onClick={deleteSelectedItems}
+          disabled={selectedCount === 0}
+          aria-label="Delete selected items"
+          title="Delete selected (Delete/Backspace)"
+          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            selectedCount > 0 ? 'text-red-600 hover:bg-red-50' : 'cursor-not-allowed text-slate-300'
+          }`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <polyline points="3 6 5 6 21 6" strokeLinecap="round" strokeLinejoin="round" />
+            <path
+              d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>Delete{selectedCount > 0 ? ` (${selectedCount})` : ''}</span>
+        </button>
+      </div>
+    </div>
+  );
+}

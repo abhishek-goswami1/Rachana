@@ -1,0 +1,107 @@
+import { Arrow, Ellipse, Line, Rect } from 'react-konva';
+import type { CanvasItem } from '../../types/canvas';
+
+interface CanvasShapeProps {
+  item: CanvasItem;
+  listening?: boolean;
+  zoomScale?: number;
+}
+
+export function CanvasShape({ item, listening = true, zoomScale = 1 }: CanvasShapeProps) {
+  const safeScale = Math.max(0.1, zoomScale);
+  const hitStrokeWidth = Math.max(12 / safeScale, item.strokeWidth + 8);
+
+  switch (item.type) {
+    case 'rect':
+      return (
+        <Rect
+          id={item.id}
+          x={item.x}
+          y={item.y}
+          width={item.width}
+          height={item.height}
+          rotation={item.rotation}
+          stroke={item.stroke}
+          strokeWidth={item.strokeWidth}
+          fill={item.fill === 'transparent' ? undefined : item.fill}
+          hitStrokeWidth={hitStrokeWidth}
+          cornerRadius={2}
+          listening={listening}
+        />
+      );
+
+    case 'ellipse':
+      return (
+        <Ellipse
+          id={item.id}
+          x={item.x + item.width / 2}
+          y={item.y + item.height / 2}
+          radiusX={item.width / 2}
+          radiusY={item.height / 2}
+          rotation={item.rotation}
+          stroke={item.stroke}
+          strokeWidth={item.strokeWidth}
+          fill={item.fill === 'transparent' ? undefined : item.fill}
+          hitStrokeWidth={hitStrokeWidth}
+          listening={listening}
+        />
+      );
+
+    case 'line':
+      return (
+        <Line
+          id={item.id}
+          x={item.x}
+          y={item.y}
+          points={item.points}
+          rotation={item.rotation}
+          stroke={item.stroke}
+          strokeWidth={item.strokeWidth}
+          lineCap="round"
+          lineJoin="round"
+          hitStrokeWidth={hitStrokeWidth}
+          listening={listening}
+        />
+      );
+
+    case 'arrow': {
+      const pointerSize = Math.max(8, item.strokeWidth * 3);
+      return (
+        <Arrow
+          id={item.id}
+          x={item.x}
+          y={item.y}
+          points={item.points}
+          rotation={item.rotation}
+          stroke={item.stroke}
+          fill={item.stroke}
+          strokeWidth={item.strokeWidth}
+          pointerLength={pointerSize}
+          pointerWidth={pointerSize}
+          lineCap="round"
+          lineJoin="round"
+          hitStrokeWidth={hitStrokeWidth}
+          listening={listening}
+        />
+      );
+    }
+
+    case 'pen':
+      return (
+        <Line
+          id={item.id}
+          x={item.x}
+          y={item.y}
+          points={item.points}
+          rotation={item.rotation}
+          stroke={item.stroke}
+          strokeWidth={item.strokeWidth}
+          tension={0.4}
+          lineCap="round"
+          lineJoin="round"
+          hitStrokeWidth={hitStrokeWidth}
+          listening={listening}
+        />
+      );
+  }
+}
