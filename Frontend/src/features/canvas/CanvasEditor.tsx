@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type Konva from 'konva';
-import { Layer, Rect, Stage } from 'react-konva';
+import { Layer, Rect, Stage, Transformer } from 'react-konva';
 import { useEditorStore } from '../../store/useEditorStore';
 import type { Bounds, CanvasItem, CanvasSize, DrawTool, Point, ToolType } from '../../types/canvas';
 import { CanvasShape } from './CanvasShape';
@@ -73,9 +73,71 @@ type InteractionState =
       kind: 'erase';
     };
 
+function isTransformerTarget(node: Konva.Node | null): boolean {
+  let current: Konva.Node | null = node;
+  while (current) {
+    if (current.getClassName() === 'Transformer') {
+      return true;
+    }
+    current = current.getParent();
+  }
+  return false;
+}
+
+function normalizeTransformedItem(item: CanvasItem, node: Konva.Node): CanvasItem {
+  const scaleX = node.scaleX();
+  const scaleY = node.scaleY();
+  const rotation = node.rotation();
+  const x = node.x();
+  const y = node.y();
+
+  node.scaleX(1);
+  node.scaleY(1);
+
+  if (item.type === 'rect') {
+    return {
+      ...item,
+      x,
+      y,
+      rotation,
+      width: Math.max(4, item.width * Math.abs(scaleX)),
+      height: Math.max(4, item.height * Math.abs(scaleY)),
+    };
+  }
+
+  if (item.type === 'ellipse') {
+    const nextWidth = Math.max(4, item.width * Math.abs(scaleX));
+    const nextHeight = Math.max(4, item.height * Math.abs(scaleY));
+    return {
+      ...item,
+      x: x - nextWidth / 2,
+      y: y - nextHeight / 2,
+      rotation,
+      width: nextWidth,
+      height: nextHeight,
+    };
+  }
+
+  const nextPoints: number[] = new Array(item.points.length);
+  for (let i = 0; i < item.points.length; i += 2) {
+    nextPoints[i] = item.points[i] * scaleX;
+    nextPoints[i + 1] = item.points[i + 1] * scaleY;
+  }
+
+  return {
+    ...item,
+    x,
+    y,
+    rotation,
+    points: nextPoints,
+  };
+}
+
 export function CanvasEditor() {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
+  const shapesLayerRef = useRef<Konva.Layer>(null);
+  const transformerRef = useRef<Konva.Transformer>(null);
   const [size, setSize] = useState<CanvasSize>({ width: 0, height: 0 });
   const [draftItem, setDraftItem] = useState<CanvasItem | null>(null);
   const [marqueeBox, setMarqueeBox] = useState<Bounds | null>(null);
@@ -95,6 +157,7 @@ export function CanvasEditor() {
   const setViewport = useEditorStore((state) => state.setViewport);
   const resetViewport = useEditorStore((state) => state.resetViewport);
   const addItem = useEditorStore((state) => state.addItem);
+  const updateItems = useEditorStore((state) => state.updateItems);
   const moveItems = useEditorStore((state) => state.moveItems);
   const deleteItem = useEditorStore((state) => state.deleteItem);
   const deleteSelectedItems = useEditorStore((state) => state.deleteSelectedItems);
@@ -122,6 +185,53 @@ export function CanvasEditor() {
 
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    const transformer = transformerRef.current;
+    const layer = shapesLayerRef.current;
+    if (!transformer || !layer) {
+      return;
+    }
+
+    if (effectiveTool !== 'select' || selectedIds.length === 0) {
+      transformer.nodes([]);
+      transformer.getLayer()?.batchDraw();
+      return;
+    }
+
+    const selectedNodes: Konva.Node[] = [];
+    for (const id of selectedIds) {
+      const node = layer.findOne((candidate: Konva.Node) => candidate.id() === id);
+      if (node) {
+        selectedNodes.push(node);
+      }
+    }
+
+    transformer.nodes(selectedNodes);
+    transformer.forceUpdate();
+    transformer.getLayer()?.batchDraw();
+  }, [effectiveTool, items, order, selectedIds, size.width, size.height]);
+
+  const handleTransformEnd = useCallback(() => {
+    const transformer = transformerRef.current;
+    if (!transformer) {
+      return;
+    }
+
+    const state = useEditorStore.getState();
+    const updates: CanvasItem[] = [];
+
+    for (const node of transformer.nodes()) {
+      const item = state.items[node.id()];
+      if (item) {
+        updates.push(normalizeTransformedItem(item, node));
+      }
+    }
+
+    if (updates.length > 0) {
+      updateItems(updates);
+    }
+  }, [updateItems]);
 
   const eraseAtClientPoint = useCallback(
     (clientX: number, clientY: number) => {
@@ -460,6 +570,10 @@ export function CanvasEditor() {
     }
 
     if (effectiveTool === 'select') {
+      if (isTransformerTarget(event.target)) {
+        return;
+      }
+
       const targetId = event.target === stage ? '' : event.target.id();
       const state = useEditorStore.getState();
       const hitExisting = targetId.length > 0 && targetId in state.items;
@@ -608,8 +722,6 @@ export function CanvasEditor() {
     backgroundPosition: `${viewport.x}px ${viewport.y}px`,
   };
 
-  const outlinePad = 4 / viewport.scale;
-
   return (
     <main
       ref={containerRef}
@@ -627,7 +739,7 @@ export function CanvasEditor() {
           scaleY={viewport.scale}
           onMouseDown={handleMouseDown}
         >
-          <Layer>
+          <Layer ref={shapesLayerRef}>
             {order.map((id) => {
               const item = items[id];
               return item ? <CanvasShape key={id} item={item} zoomScale={viewport.scale} /> : null;
@@ -637,26 +749,26 @@ export function CanvasEditor() {
             ) : null}
           </Layer>
 
-          <Layer listening={false}>
-            {selectedIds.map((id) => {
-              const item = items[id];
-              if (!item) {
-                return null;
-              }
-              const bounds = getItemBounds(item);
-              return (
-                <Rect
-                  key={`sel-${id}`}
-                  x={bounds.x - outlinePad}
-                  y={bounds.y - outlinePad}
-                  width={bounds.width + outlinePad * 2}
-                  height={bounds.height + outlinePad * 2}
-                  stroke="#4f46e5"
-                  strokeWidth={1.5 / viewport.scale}
-                  dash={[4 / viewport.scale, 3 / viewport.scale]}
-                />
-              );
-            })}
+          <Layer>
+            <Transformer
+              ref={transformerRef}
+              rotateEnabled
+              flipEnabled={false}
+              ignoreStroke
+              anchorSize={8}
+              anchorCornerRadius={2}
+              anchorStroke="#4f46e5"
+              anchorFill="#ffffff"
+              borderStroke="#4f46e5"
+              borderStrokeWidth={1.5}
+              onTransformEnd={handleTransformEnd}
+              boundBoxFunc={(oldBox, newBox) => {
+                if (Math.abs(newBox.width) < 6 || Math.abs(newBox.height) < 6) {
+                  return oldBox;
+                }
+                return newBox;
+              }}
+            />
 
             {marqueeBox ? (
               <Rect
@@ -668,6 +780,7 @@ export function CanvasEditor() {
                 stroke="#4f46e5"
                 strokeWidth={1 / viewport.scale}
                 dash={[4 / viewport.scale, 3 / viewport.scale]}
+                listening={false}
               />
             ) : null}
           </Layer>

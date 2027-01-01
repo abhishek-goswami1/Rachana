@@ -24,6 +24,7 @@ export function CanvasShape({ item, listening = true, zoomScale = 1 }: CanvasSha
           stroke={item.stroke}
           strokeWidth={item.strokeWidth}
           fill={item.fill === 'transparent' ? undefined : item.fill}
+          strokeScaleEnabled={false}
           hitStrokeWidth={hitStrokeWidth}
           cornerRadius={2}
           listening={listening}
@@ -42,6 +43,7 @@ export function CanvasShape({ item, listening = true, zoomScale = 1 }: CanvasSha
           stroke={item.stroke}
           strokeWidth={item.strokeWidth}
           fill={item.fill === 'transparent' ? undefined : item.fill}
+          strokeScaleEnabled={false}
           hitStrokeWidth={hitStrokeWidth}
           listening={listening}
         />
@@ -59,6 +61,7 @@ export function CanvasShape({ item, listening = true, zoomScale = 1 }: CanvasSha
           strokeWidth={item.strokeWidth}
           lineCap="round"
           lineJoin="round"
+          strokeScaleEnabled={false}
           hitStrokeWidth={hitStrokeWidth}
           listening={listening}
         />
@@ -80,6 +83,7 @@ export function CanvasShape({ item, listening = true, zoomScale = 1 }: CanvasSha
           pointerWidth={pointerSize}
           lineCap="round"
           lineJoin="round"
+          strokeScaleEnabled={false}
           hitStrokeWidth={hitStrokeWidth}
           listening={listening}
         />
@@ -99,6 +103,7 @@ export function CanvasShape({ item, listening = true, zoomScale = 1 }: CanvasSha
           tension={0.4}
           lineCap="round"
           lineJoin="round"
+          strokeScaleEnabled={false}
           hitStrokeWidth={hitStrokeWidth}
           listening={listening}
         />

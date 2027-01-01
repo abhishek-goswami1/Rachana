@@ -34,6 +34,7 @@ interface EditorState extends CanvasDocument {
   setViewport: (viewport: Viewport) => void;
   resetViewport: () => void;
   addItem: (item: CanvasItem) => void;
+  updateItems: (updates: CanvasItem[]) => void;
   moveItems: (updates: ItemPositionUpdate[]) => void;
   deleteItem: (id: string) => void;
   deleteSelectedItems: () => void;
@@ -81,6 +82,25 @@ export const useEditorStore = create<EditorState>((set) => ({
       items: { ...state.items, [item.id]: item },
       order: state.order.includes(item.id) ? state.order : [...state.order, item.id],
     })),
+
+  updateItems: (updates) =>
+    set((state) => {
+      if (updates.length === 0) {
+        return state;
+      }
+
+      const nextItems = { ...state.items };
+      let changed = false;
+
+      for (const updated of updates) {
+        if (updated.id in nextItems) {
+          nextItems[updated.id] = updated;
+          changed = true;
+        }
+      }
+
+      return changed ? { items: nextItems } : state;
+    }),
 
   moveItems: (updates) =>
     set((state) => {
