@@ -183,7 +183,8 @@ function rotatePoint(point: Point, origin: Point, degrees: number): Point {
 export function getItemBounds(item: CanvasItem): Bounds {
   const halfStroke = item.strokeWidth / 2;
 
-  if (item.type === 'rect') {
+  if (item.type === 'rect' || item.type === 'sticky') {
+    const padding = item.type === 'sticky' ? 0 : halfStroke;
     const origin = { x: item.x, y: item.y };
     const corners = [
       { x: item.x, y: item.y },
@@ -191,7 +192,7 @@ export function getItemBounds(item: CanvasItem): Bounds {
       { x: item.x + item.width, y: item.y + item.height },
       { x: item.x, y: item.y + item.height },
     ].map((corner) => rotatePoint(corner, origin, item.rotation));
-    return getBoundsFromCorners(corners, halfStroke);
+    return getBoundsFromCorners(corners, padding);
   }
 
   if (item.type === 'text') {

@@ -162,6 +162,23 @@ const TOOL_GROUPS: ToolGroup[] = [
           </svg>
         ),
       },
+      {
+        id: 'sticky',
+        label: 'Sticky note',
+        shortcut: 'N',
+        icon: (
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M5 4h14v11l-5 5H5V4z" strokeLinejoin="round" />
+            <path d="M14 20v-5h5" strokeLinejoin="round" />
+          </svg>
+        ),
+      },
     ],
   },
   {
@@ -224,7 +241,8 @@ export function Sidebar() {
   const setFill = useEditorStore((state) => state.setFill);
   const setStrokeWidth = useEditorStore((state) => state.setStrokeWidth);
 
-  const fillSupportsShapes = activeTool === 'rect' || activeTool === 'ellipse';
+  const fillSupportsShapes =
+    activeTool === 'rect' || activeTool === 'ellipse' || activeTool === 'sticky';
 
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white select-none">
@@ -355,7 +373,7 @@ export function Sidebar() {
             </div>
             {!fillSupportsShapes ? (
               <p className="mt-1.5 text-[11px] text-slate-400">
-                Applies to rectangles and ellipses.
+                Applies to rectangles, ellipses, and sticky notes.
               </p>
             ) : null}
           </div>

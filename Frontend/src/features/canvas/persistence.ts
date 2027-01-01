@@ -69,6 +69,14 @@ function isValidCanvasItem(value: unknown): value is CanvasItem {
         isPositiveNumber(value.width) &&
         isPositiveNumber(value.fontSize)
       );
+    case 'sticky':
+      return (
+        typeof value.text === 'string' &&
+        isPositiveNumber(value.width) &&
+        isPositiveNumber(value.height) &&
+        typeof value.fill === 'string' &&
+        isPositiveNumber(value.fontSize)
+      );
     default:
       return false;
   }

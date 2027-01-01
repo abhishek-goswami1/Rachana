@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { TextItem, Viewport } from '../../types/canvas';
+import type { StickyItem, TextItem, Viewport } from '../../types/canvas';
+import { STICKY_PADDING } from './CanvasShape';
 
 interface TextEditorOverlayProps {
-  item: TextItem;
+  item: TextItem | StickyItem;
   viewport: Viewport;
   onCommit: (id: string, value: string) => void;
 }
@@ -11,6 +12,8 @@ export function TextEditorOverlay({ item, viewport, onCommit }: TextEditorOverla
   const [value, setValue] = useState(item.text);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const committedRef = useRef(false);
+
+  const isSticky = item.type === 'sticky';
 
   const commit = (nextValue: string) => {
     if (committedRef.current) {
@@ -35,17 +38,19 @@ export function TextEditorOverlay({ item, viewport, onCommit }: TextEditorOverla
 
   useEffect(() => {
     const el = textareaRef.current;
-    if (!el) {
+    if (!el || isSticky) {
       return;
     }
     el.style.height = 'auto';
     el.style.height = `${Math.max(el.scrollHeight, item.fontSize * viewport.scale * 1.35)}px`;
-  }, [item.fontSize, value, viewport.scale]);
+  }, [isSticky, item.fontSize, value, viewport.scale]);
 
   const left = item.x * viewport.scale + viewport.x;
   const top = item.y * viewport.scale + viewport.y;
   const width = Math.max(40, item.width * viewport.scale);
   const fontSize = Math.max(8, item.fontSize * viewport.scale);
+  const padding = isSticky ? STICKY_PADDING * viewport.scale : 0;
+  const height = isSticky ? Math.max(40, item.height * viewport.scale) : undefined;
 
   return (
     <textarea
@@ -62,19 +67,26 @@ export function TextEditorOverlay({ item, viewport, onCommit }: TextEditorOverla
         }
       }}
       spellCheck={false}
+      placeholder={isSticky ? 'Write a note...' : undefined}
       style={{
         position: 'absolute',
         left,
         top,
         width,
+        height,
+        padding,
         fontSize,
-        lineHeight: 1.35,
+        lineHeight: isSticky ? 1.4 : 1.35,
         fontFamily: 'ui-sans-serif, system-ui, -apple-system, sans-serif',
         color: item.stroke,
         transform: `rotate(${item.rotation}deg)`,
         transformOrigin: 'top left',
       }}
-      className="z-20 resize-none overflow-hidden rounded-sm border border-indigo-400 bg-white/85 p-0 outline-none focus:ring-2 focus:ring-indigo-200"
+      className={
+        isSticky
+          ? 'z-20 resize-none overflow-hidden rounded-[6px] border border-indigo-400 bg-transparent outline-none focus:ring-2 focus:ring-indigo-200'
+          : 'z-20 resize-none overflow-hidden rounded-sm border border-indigo-400 bg-white/85 outline-none focus:ring-2 focus:ring-indigo-200'
+      }
     />
   );
 }
