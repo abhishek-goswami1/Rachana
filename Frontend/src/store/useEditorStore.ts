@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { CanvasDocument, CanvasItem, DrawingStyle, ToolType, Viewport } from '../types/canvas';
+import { createItemId } from '../features/canvas/geometry';
 import { loadCanvasDocument, saveCanvasDocument } from '../features/canvas/persistence';
 
 export const DEFAULT_DRAWING_STYLE: DrawingStyle = {
@@ -38,6 +39,24 @@ interface EditorState extends CanvasDocument {
   moveItems: (updates: ItemPositionUpdate[]) => void;
   deleteItem: (id: string) => void;
   deleteSelectedItems: () => void;
+  duplicateSelectedItems: () => void;
+  bringSelectedToFront: () => void;
+  sendSelectedToBack: () => void;
+}
+
+const DUPLICATE_OFFSET = 20;
+
+function cloneItemWithOffset(item: CanvasItem, newId: string, offset: number): CanvasItem {
+  if (item.type === 'rect' || item.type === 'ellipse') {
+    return { ...item, id: newId, x: item.x + offset, y: item.y + offset };
+  }
+  return {
+    ...item,
+    id: newId,
+    x: item.x + offset,
+    y: item.y + offset,
+    points: [...item.points],
+  };
 }
 
 const initialDocument = loadCanvasDocument();
@@ -167,6 +186,74 @@ export const useEditorStore = create<EditorState>((set) => ({
         order: state.order.filter((id) => !toDelete.has(id)),
         selectedIds: [],
       };
+    }),
+
+  duplicateSelectedItems: () =>
+    set((state) => {
+      if (state.selectedIds.length === 0) {
+        return state;
+      }
+
+      const selectedSet = new Set(state.selectedIds);
+      const nextItems = { ...state.items };
+      const nextOrder = [...state.order];
+      const newIds: string[] = [];
+
+      for (const id of state.order) {
+        if (!selectedSet.has(id)) {
+          continue;
+        }
+        const source = state.items[id];
+        if (!source) {
+          continue;
+        }
+        const newId = createItemId();
+        nextItems[newId] = cloneItemWithOffset(source, newId, DUPLICATE_OFFSET);
+        nextOrder.push(newId);
+        newIds.push(newId);
+      }
+
+      if (newIds.length === 0) {
+        return state;
+      }
+
+      return {
+        items: nextItems,
+        order: nextOrder,
+        selectedIds: newIds,
+      };
+    }),
+
+  bringSelectedToFront: () =>
+    set((state) => {
+      if (state.selectedIds.length === 0) {
+        return state;
+      }
+      const selectedSet = new Set(state.selectedIds);
+      const remaining = state.order.filter((id) => !selectedSet.has(id));
+      const selected = state.order.filter((id) => selectedSet.has(id));
+      if (selected.length === 0) {
+        return state;
+      }
+      const nextOrder = [...remaining, ...selected];
+      const unchanged = nextOrder.every((id, index) => id === state.order[index]);
+      return unchanged ? state : { order: nextOrder };
+    }),
+
+  sendSelectedToBack: () =>
+    set((state) => {
+      if (state.selectedIds.length === 0) {
+        return state;
+      }
+      const selectedSet = new Set(state.selectedIds);
+      const selected = state.order.filter((id) => selectedSet.has(id));
+      const remaining = state.order.filter((id) => !selectedSet.has(id));
+      if (selected.length === 0) {
+        return state;
+      }
+      const nextOrder = [...selected, ...remaining];
+      const unchanged = nextOrder.every((id, index) => id === state.order[index]);
+      return unchanged ? state : { order: nextOrder };
     }),
 }));
 

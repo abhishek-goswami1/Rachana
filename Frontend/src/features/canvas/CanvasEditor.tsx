@@ -161,6 +161,7 @@ export function CanvasEditor() {
   const moveItems = useEditorStore((state) => state.moveItems);
   const deleteItem = useEditorStore((state) => state.deleteItem);
   const deleteSelectedItems = useEditorStore((state) => state.deleteSelectedItems);
+  const duplicateSelectedItems = useEditorStore((state) => state.duplicateSelectedItems);
 
   const interactionRef = useRef<InteractionState | null>(null);
   const effectiveTool: ToolType = isSpacePressed ? 'hand' : activeTool;
@@ -448,6 +449,14 @@ export function CanvasEditor() {
         return;
       }
 
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') {
+        event.preventDefault();
+        if (useEditorStore.getState().selectedIds.length > 0) {
+          duplicateSelectedItems();
+        }
+        return;
+      }
+
       if (event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         if (!event.repeat) {
@@ -503,7 +512,14 @@ export function CanvasEditor() {
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [clearSelection, deleteSelectedItems, finishInteraction, resetViewport, setActiveTool]);
+  }, [
+    clearSelection,
+    deleteSelectedItems,
+    duplicateSelectedItems,
+    finishInteraction,
+    resetViewport,
+    setActiveTool,
+  ]);
 
   useEffect(() => {
     const container = containerRef.current;

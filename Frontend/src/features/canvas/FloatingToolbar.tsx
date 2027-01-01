@@ -12,6 +12,9 @@ export function FloatingToolbar({ canvasWidth, canvasHeight }: FloatingToolbarPr
   const setViewport = useEditorStore((state) => state.setViewport);
   const resetViewport = useEditorStore((state) => state.resetViewport);
   const deleteSelectedItems = useEditorStore((state) => state.deleteSelectedItems);
+  const duplicateSelectedItems = useEditorStore((state) => state.duplicateSelectedItems);
+  const bringSelectedToFront = useEditorStore((state) => state.bringSelectedToFront);
+  const sendSelectedToBack = useEditorStore((state) => state.sendSelectedToBack);
 
   const handleZoom = (direction: 'in' | 'out') => {
     const center = { x: canvasWidth / 2, y: canvasHeight / 2 };
@@ -80,6 +83,81 @@ export function FloatingToolbar({ canvasWidth, canvasHeight }: FloatingToolbarPr
         </button>
 
         <div className="mx-1 h-5 w-px bg-slate-200" />
+
+        <button
+          type="button"
+          onClick={duplicateSelectedItems}
+          disabled={selectedCount === 0}
+          aria-label="Duplicate selected items"
+          title="Duplicate (Ctrl/Cmd+D)"
+          className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+            selectedCount > 0
+              ? 'text-slate-700 hover:bg-slate-100'
+              : 'cursor-not-allowed text-slate-300'
+          }`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path
+              d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          onClick={sendSelectedToBack}
+          disabled={selectedCount === 0}
+          aria-label="Send to back"
+          title="Send to back"
+          className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+            selectedCount > 0
+              ? 'text-slate-700 hover:bg-slate-100'
+              : 'cursor-not-allowed text-slate-300'
+          }`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <rect x="8" y="8" width="12" height="12" rx="1.5" />
+            <path d="M4 16V6a2 2 0 0 1 2-2h10" strokeLinecap="round" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          onClick={bringSelectedToFront}
+          disabled={selectedCount === 0}
+          aria-label="Bring to front"
+          title="Bring to front"
+          className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+            selectedCount > 0
+              ? 'text-slate-700 hover:bg-slate-100'
+              : 'cursor-not-allowed text-slate-300'
+          }`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <rect x="4" y="4" width="12" height="12" rx="1.5" />
+            <path d="M8 20h10a2 2 0 0 0 2-2V8" strokeLinecap="round" />
+          </svg>
+        </button>
 
         <button
           type="button"
